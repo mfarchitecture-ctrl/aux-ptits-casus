@@ -295,11 +295,24 @@ function UI.Moi()
 end
 
 function UI.Loot()
-  return ns.demo and ns.Demo.loot or nil
+  if ns.demo then
+    return ns.Demo.loot
+  end
+  local loot = ns.Loot.Actuel()
+  if loot then
+    loot.soiree = ns.Loot.LignesDuJour()
+    loot.monPalier = "+1"
+    for _, l in ipairs(loot.soiree) do
+      if l.nom == UI.Moi() then
+        loot.monPalier = "+1 DL"
+      end
+    end
+  end
+  return loot
 end
 
 function UI.Historique()
-  return ns.demo and ns.Demo.historique or {}
+  return ns.demo and ns.Demo.historique or ns.Loot.Historique()
 end
 
 -- +0 de la soirée, posé par les officiers sur un membre.
@@ -398,7 +411,7 @@ function UI.Raids()
 end
 
 function UI.SansLoot()
-  return ns.demo and ns.Demo.sansLoot or {}
+  return ns.demo and ns.Demo.sansLoot or ns.Loot.SansLoot()
 end
 
 function UI.Rangs()

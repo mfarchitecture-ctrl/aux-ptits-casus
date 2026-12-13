@@ -1,8 +1,8 @@
 -- Les deux petites fenêtres de loot, à côté de la page complète « Loot en cours » :
 -- - la fenêtre du joueur (« Loot · Garr ») : chaque membre choisit son palier ou passe, objet par objet ;
 -- - la vue réduite du maître du butin : annonces reçues par objet, attribuer, annoncer.
--- Pour l'instant, seules les données de démo les alimentent (/pc test, puis /pc loot ou les boutons
--- de la page Loot en cours). Les boutons du maître du butin n'envoient encore rien.
+-- Alimentées par le vrai loot (Loot.lua) ou par la démo (/pc test). Elles s'ouvrent toutes seules :
+-- celle du maître du butin quand il ouvre le corps d'un boss, celle des joueurs quand un objet est annoncé.
 local _, ns = ...
 local UI = ns.UI
 local Hex = UI.Hex
@@ -89,6 +89,11 @@ end
 local function InfoBulle(ligne, objet)
   ligne.bouton:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if objet.lien then
+      GameTooltip:SetHyperlink(objet.lien) -- vrai objet : la bulle du jeu
+      GameTooltip:Show()
+      return
+    end
     GameTooltip:SetText(objet.nom, Hex(UI.QUALITES[objet.qualite][1]))
     GameTooltip:AddLine("Lié quand ramassé", 1, 1, 1)
     GameTooltip:AddDoubleLine(objet.emplacement, objet.type, 1, 1, 1, Hex(objet.typeRouge and "ff2020" or "ffffff"))
@@ -118,6 +123,17 @@ end
 
 local function PasEnvoye()
   print("Aux Ptits Casus (démo) : rien n'est envoyé.")
+end
+
+-- Bouton du maître du butin : l'action du vrai loot, ou rien en démo.
+local function Action(f)
+  return function()
+    if ns.demo then
+      PasEnvoye()
+    else
+      f()
+    end
+  end
 end
 
 -- Annonces par palier dans le détail d'un objet : « +1  Brakkor 74 · Thalyn 41 »,
@@ -158,7 +174,8 @@ joueur.droite:SetPoint("RIGHT", monPalier, "LEFT", -6, 0)
 joueur.droite:SetText("Ton palier :")
 local choix = {} -- choix du joueur, par numéro d'objet
 local ouverteJoueur = 2
-local joueurConstruit = false
+local joueurCle -- loot et version affichés : la fenêtre se reconstruit quand ils changent
+local choixPour -- loot auquel se rapportent les choix
 local RafraichirJoueur
 
 -- Couleurs des choix : celles des paliers (UI.PALIERS), gris pour Passer.
@@ -191,6 +208,15 @@ local function ConstruireJoueur(loot)
         b.texte:SetText(option)
         b.option = option
         b:SetScript("OnClick", function()
+          -- Vrai loot : le choix part dans le chat, où le maître du butin le lit (« passe » l'annule).
+          if not ns.demo then
+            if not objet.enCours then
+              print("Aux Ptits Casus : cet objet n'est pas encore annoncé.")
+              return
+            end
+            local message = (choix[i] == option or option == "Passer") and "passe" or option
+            SendChatMessage(message, IsInRaid() and "RAID" or "PARTY")
+          end
           choix[i] = choix[i] ~= option and option or nil
           RafraichirJoueur()
         end)
@@ -222,9 +248,22 @@ function RafraichirJoueur()
     return
   end
   UI.MajAccent(UI.Membres())
-  if not joueurConstruit then
+  local cle = tostring(loot) .. (loot.version or 0)
+  if cle ~= joueurCle then
+    for _, ligne in ipairs(joueur.lignes) do
+      ligne:Hide()
+    end
+    joueur.lignes = {}
+    if choixPour ~= loot then
+      choix, choixPour = {}, loot
+    end
     ConstruireJoueur(loot)
-    joueurConstruit = true
+    for i, objet in ipairs(loot.file) do
+      if objet.enCours then
+        ouverteJoueur = i
+      end
+    end
+    joueurCle = cle
   end
   joueur:SetTitle("Loot · " .. loot.boss)
   monPalier:SetText(loot.monPalier)
@@ -278,7 +317,7 @@ end)
 mini.droite:ClearAllPoints()
 mini.droite:SetPoint("RIGHT", agrandir, "LEFT", -10, 0)
 local ouverteMini = 2
-local miniConstruit = false
+local miniCle -- loot et version affichés
 local RafraichirMini
 
 -- Annonces de l'objet en cours, d'après les paliers de la page complète.
@@ -333,17 +372,17 @@ local function ConstruireMini(loot)
     if objet.enCours then
       local attribuer = UI.BoutonRouge(d, "Attribuer à " .. loot.gagnant)
       attribuer:SetPoint("TOPLEFT", 10, y - 6)
-      attribuer:SetScript("OnClick", PasEnvoye)
+      attribuer:SetScript("OnClick", Action(ns.Loot.Attribuer))
       local passer = UI.BoutonRouge(d, "Passer l'objet")
       passer:SetPoint("LEFT", attribuer, "RIGHT", 6, 0)
-      passer:SetScript("OnClick", PasEnvoye)
+      passer:SetScript("OnClick", Action(ns.Loot.Clore))
       ligne.boutonsButin = { attribuer, passer }
       y = Apercu(d, y - 46, "À l'attribution, envoie :",
         { { "[Raid] [APC] " .. loot.gagnant .. " remporte [" .. objet.nom .. "]", "ff7f00" } })
     elseif not objet.fini then
       local annoncer = UI.BoutonRouge(d, "Annoncer")
       annoncer:SetPoint("TOPLEFT", 10, y - 4)
-      annoncer:SetScript("OnClick", PasEnvoye)
+      annoncer:SetScript("OnClick", Action(function() ns.Loot.Annoncer(i) end))
       ligne.boutonsButin = { annoncer }
       y = Apercu(d, y - 44, "Envoie :", {
         { "[Avertissement raid] [" .. objet.nom .. "] : +1, +1 DL ou +2", "ff4800" },
@@ -362,9 +401,19 @@ function RafraichirMini()
     return
   end
   UI.MajAccent(UI.Membres())
-  if not miniConstruit then
+  local cle = tostring(loot) .. (loot.version or 0)
+  if cle ~= miniCle then
+    for _, ligne in ipairs(mini.lignes) do
+      ligne:Hide()
+    end
+    mini.lignes = {}
     ConstruireMini(loot)
-    miniConstruit = true
+    for i, objet in ipairs(loot.file) do
+      if objet.enCours then
+        ouverteMini = i
+      end
+    end
+    miniCle = cle
   end
   mini:SetTitle("Loot · " .. loot.boss)
   local droits = UI.Droits()
@@ -455,4 +504,28 @@ end
 function UI.OuvrirLootReduit()
   joueur:Hide()
   mini:Show()
+end
+
+-- Le vrai loot a changé (Loot.lua) : on met à jour ce qui est affiché.
+function UI.MajLoot()
+  if joueur:IsShown() then
+    RafraichirJoueur()
+  end
+  if mini:IsShown() then
+    RafraichirMini()
+  end
+  if UI.panneau:IsShown() then
+    UI.RafraichirTout()
+  end
+end
+
+-- Ouvre la bonne petite fenêtre si aucune n'est affichée : celle du maître du butin pour lui, celle du joueur sinon.
+function UI.OuvrirLootAuto()
+  if not (joueur:IsShown() or mini:IsShown()) then
+    if UI.Droits().butin then
+      mini:Show()
+    else
+      joueur:Show()
+    end
+  end
 end
