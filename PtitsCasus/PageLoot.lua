@@ -1,7 +1,7 @@
 -- Page Loot en cours (vue complète du maître du butin) : file des objets du boss,
 -- objet en cours, annonces lues dans le chat par palier, chat de raid, +0 de la soirée,
 -- loots de la soirée et boutons d'attribution.
--- Pour l'instant, seules les données de démo l'alimentent (/pc test).
+-- Alimentée par le vrai loot (Loot.lua), ou par la démo (/pc test).
 local _, ns = ...
 local UI = ns.UI
 local Hex = UI.Hex
@@ -163,6 +163,11 @@ raison:SetPoint("BOTTOMRIGHT", 0, 0)
 raison:SetPoint("TOPLEFT", suivant, "TOPRIGHT", 14, 0)
 raison:SetJustifyH("RIGHT")
 raison:SetWordWrap(true)
+attribuer:SetScript("OnClick", function() ns.Loot.Attribuer() end)
+relancer:SetScript("OnClick", function() ns.Loot.Relancer() end)
+clore:SetScript("OnClick", function() ns.Loot.Clore() end)
+suivant:SetScript("OnClick", function() ns.Loot.Suivant() end)
+local dernierEnCours -- objet en cours au dernier affichage : un nouvel objet annoncé s'affiche tout seul
 
 -- Texte coloré en couleur de classe, à partir du nom d'un membre.
 local function NomColore(membres, nom)
@@ -188,11 +193,16 @@ function Rafraichir()
 
   -- File des objets, sur deux rangées.
   titreBoss:SetText(loot.boss .. " · " .. #loot.file .. " objets")
+  local enCoursIndex
   for i, objet in ipairs(loot.file) do
-    if objet.enCours and not loot.file[objetChoisi or 0] then
-      objetChoisi = i
+    if objet.enCours then
+      enCoursIndex = i
     end
   end
+  if enCoursIndex ~= dernierEnCours or not loot.file[objetChoisi or 0] then
+    objetChoisi = enCoursIndex or 1
+  end
+  dernierEnCours = enCoursIndex
   for _, case in ipairs(casesFile) do
     case:Hide()
   end
@@ -241,8 +251,16 @@ function Rafraichir()
   end
 
   -- Boutons d'attribution : pour le maître du butin, sur l'objet en cours.
-  for _, bouton in ipairs({ attribuer, relancer, clore, suivant }) do
+  for _, bouton in ipairs({ attribuer, relancer, clore }) do
     bouton:SetShown(droits.butin and objet.enCours == true)
+  end
+  -- « Objet suivant » annonce le prochain objet pas encore annoncé (le premier, au début).
+  suivant:SetShown(droits.butin and (ns.demo and objet.enCours == true or not ns.demo and ns.Loot.Prochain() ~= nil))
+  suivant:ClearAllPoints()
+  if objet.enCours then
+    suivant:SetPoint("LEFT", clore, "RIGHT", 10, 0)
+  else
+    suivant:SetPoint("BOTTOMLEFT", 0, 0)
   end
   raison:SetShown(objet.enCours == true or objet.raison ~= nil)
 
