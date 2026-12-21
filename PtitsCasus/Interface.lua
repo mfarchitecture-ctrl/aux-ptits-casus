@@ -842,7 +842,7 @@ end
 local chargement = CreateFrame("Frame")
 chargement:RegisterEvent("ADDON_LOADED")
 chargement:SetScript("OnEvent", function(_, _, addon)
-  if addon == "Blizzard_Communities" then
+  if addon == "Blizzard_Communities" and ns.actif then
     AjouterOngletGuilde()
   end
 end)
@@ -863,6 +863,7 @@ end
 SLASH_PTITSCASUS1 = "/pc"
 SLASH_PTITSCASUS2 = "/ig"
 SlashCmdList.PTITSCASUS = function(argument)
+  if not ns.actif then return end
   if argument == "loot" then
     UI.BasculerLoot()
   elseif ns.admin and SIMULATIONS[argument] then

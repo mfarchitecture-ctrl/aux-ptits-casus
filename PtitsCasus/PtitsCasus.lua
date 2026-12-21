@@ -492,6 +492,8 @@ local FenetreMetier = ApresDelai(1, CapturerRecettes)
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_GUILD_UPDATE")
+frame:RegisterEvent("GUILD_ROSTER_UPDATE")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("CHAT_MSG_ADDON")
 -- Test du loot (étape 1) : affiche dans le chat, avec /pc debug, ce que le jeu donne.
@@ -509,7 +511,13 @@ frame:SetScript("OnEvent", function(_, event, ...)
         end
       end
     end
-  elseif event == "PLAYER_LOGIN" then
+  elseif event == "PLAYER_LOGIN" or event == "PLAYER_GUILD_UPDATE" or event == "GUILD_ROSTER_UPDATE" then
+    -- Rien ne démarre pour qui n'est pas de la guilde. La guilde n'est pas toujours connue
+    -- à la connexion : on réessaie quand le jeu la donne.
+    if ns.actif or not Api.DansNotreGuilde() then
+      return
+    end
+    ns.actif = true
     PtitsCasusDB = PtitsCasusDB or {}
     PtitsCasusDB.membres = PtitsCasusDB.membres or {}
     PtitsCasusDB.reglages = PtitsCasusDB.reglages or {}
@@ -587,6 +595,7 @@ local MAX_REPONSES = 10
 
 SLASH_PTITSCASUSCRAFT1 = "/craft"
 SlashCmdList.PTITSCASUSCRAFT = function(texte)
+  if not ns.actif then return end
   local cherche = strtrim(texte):lower()
   if cherche == "" then
     print("Aux Ptits Casus : écris une partie du nom de la recette, par exemple /craft flacon.")
@@ -623,6 +632,7 @@ end
 
 SLASH_PTITSCASUSMETIERS1 = "/metiers"
 SlashCmdList.PTITSCASUSMETIERS = function()
+  if not ns.actif then return end
   local noms = {}
   for nom in pairs(PtitsCasusDB.membres) do
     table.insert(noms, nom)
