@@ -233,7 +233,7 @@ local function AfficherArtisanat(a)
   detailMetier:SetText(a.niveau .. " / " .. a.max .. " · " .. #a.recettes .. " recette(s)")
   -- Mes propres recettes se lisent dans le jeu : pas de date.
   synchroRecettes:SetText(a.nom ~= UI.Moi() and a.dateRecettes
-    and date("Recettes synchronisées le %d/%m à %H:%M", a.dateRecettes) or "")
+    and date("Synchro %d/%m à %H:%M", a.dateRecettes) or "")
   voirFiche:SetScript("OnClick", function() UI.OuvrirFiche(a.nom) end)
   -- Chuchoter : ouvre seulement « /w Nom » dans le chat ; grisé si le joueur est hors ligne.
   chuchoter:SetEnabled(a.enLigne)
