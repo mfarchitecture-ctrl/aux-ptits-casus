@@ -215,7 +215,8 @@ function Api.LireMetiers()
   return metiers
 end
 
--- Recettes apprises du métier ouvert : "Alchimie", { 2329, 2330, ... }. nil si la fenêtre montre
+-- Recettes apprises du métier ouvert, rangées par catégorie comme dans le jeu : "Alchimie", { 2329, 2330, ... },
+-- et le nom de la catégorie sur sa première recette : { [2329] = "Potions", ... }. nil si la fenêtre montre
 -- le métier d'un autre joueur, un métier que je n'ai pas, ou si la liste n'est pas encore prête.
 -- Le jeu ne donne les recettes que fenêtre de métier ouverte. Un identifiant de recette est un identifiant de sort.
 function Api.LireRecettes()
@@ -233,31 +234,39 @@ function Api.LireRecettes()
   if not connu then
     return nil
   end
-  local ids = {}
+  local ids, noms, ordres = {}, {}, {}
   for _, id in ipairs(ui.GetAllRecipeIDs()) do
     local recette = ui.GetRecipeInfo(id)
     if recette and recette.learned then
       table.insert(ids, id)
+      local categorie = ui.GetCategoryInfo(recette.categoryID)
+      -- Sans les caractères qui servent à découper les messages (les anciennes versions y lisent tous les nombres).
+      noms[id] = (categorie and categorie.name or "Autres"):gsub("[,:~%d]", "")
+      ordres[id] = categorie and categorie.uiOrder or math.huge
     end
   end
   if #ids == 0 then
     return nil
   end
-  table.sort(ids)
-  return metier, ids
+  table.sort(ids, function(a, b)
+    if ordres[a] ~= ordres[b] then
+      return ordres[a] < ordres[b]
+    elseif noms[a] ~= noms[b] then
+      return noms[a] < noms[b]
+    end
+    return a < b
+  end)
+  local titres = {}
+  for i, id in ipairs(ids) do
+    if i == 1 or noms[id] ~= noms[ids[i - 1]] then
+      titres[id] = noms[id]
+    end
+  end
+  return metier, ids, titres
 end
 
 function Api.NomRecette(id)
   return C_Spell.GetSpellName(id)
-end
-
--- Catégorie de la recette dans la fenêtre de métier du jeu : { nom, ordre }. nil si le jeu ne la donne pas.
-function Api.CategorieRecette(id)
-  local recette = C_TradeSkillUI.GetRecipeInfo(id)
-  local info = recette and recette.categoryID and C_TradeSkillUI.GetCategoryInfo(recette.categoryID)
-  if info and info.name then
-    return { nom = info.name, ordre = info.uiOrder or 0 }
-  end
 end
 
 -- Bulle d'une recette : l'objet fabriqué si le jeu le donne, sinon la recette elle-même.

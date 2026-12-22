@@ -169,6 +169,7 @@ local function RegrouperParMetier()
           nom = nom, niveau = m.niveau, max = m.max, classe = membre.classe, enLigne = membre.enLigne == true,
           recettes = m.recettes or UI.NomsRecettes((membre.recettes or {})[m.nom]),
           dateRecettes = ((membre.recettes or {})[m.nom] or {}).date,
+          liste = (membre.recettes or {})[m.nom],
         })
       end
     end
@@ -218,15 +219,6 @@ local SANS_RECETTES = { Herboristerie = true, Herbalism = true, ["Dépeçage"] =
 local videRecettes = UI.Paragraphe(listeRecettes, 14, "a89f8a", LARGEUR_RECETTES, "")
 videRecettes:SetPoint("TOPLEFT")
 
-local categories = {} -- [recette] = { nom, ordre }, demandée au jeu une seule fois
-local AUTRES = { nom = "Autres", ordre = math.huge } -- recettes dont le jeu ne donne pas la catégorie
-
-local function Categorie(recette)
-  local id = idsRecettes[recette]
-  categories[recette] = categories[recette] or (id and ns.Api.CategorieRecette(id))
-  return categories[recette] or AUTRES
-end
-
 local function AfficherArtisanat(a)
   titreMetier:SetText(metierChoisi .. " de " .. a.nom)
   titreMetier:SetTextColor(ns.Api.CouleurClasse(a.classe))
@@ -258,34 +250,38 @@ local function AfficherArtisanat(a)
   for i, r in ipairs(a.recettes) do
     recettes[i] = r
   end
-  -- Par catégorie, dans l'ordre du jeu, puis par nom.
+  -- Par catégorie, dans l'ordre reçu, puis par nom. Artisan avec une ancienne version : pas de catégorie.
+  local titres, rangs, titre, rang = {}, {}, nil, 0
+  for _, id in ipairs(a.liste and a.liste.ids or {}) do
+    if (a.liste.titres or {})[id] then
+      titre, rang = a.liste.titres[id], rang + 1
+    end
+    if nomsRecettes[id] then
+      titres[nomsRecettes[id]], rangs[nomsRecettes[id]] = titre, rang
+    end
+  end
   table.sort(recettes, function(x, y)
-    local cx, cy = Categorie(x), Categorie(y)
-    if cx.ordre ~= cy.ordre then
-      return cx.ordre < cy.ordre
-    elseif cx.nom ~= cy.nom then
-      return cx.nom < cy.nom
+    if rangs[x] ~= rangs[y] then
+      return rangs[x] < rangs[y]
     end
     return x < y
   end)
-  -- Aucune catégorie connue : une seule liste, sans titre.
-  local avecTitres = #recettes > 0 and Categorie(recettes[1]) ~= AUTRES
   -- Deux colonnes de recettes, chacune cliquable pour la commander.
   local largeur = (LARGEUR_RECETTES - 12) / 2
   local y, colonne, nbTitres, categorie = 0, 0, 0, nil
   for i, recette in ipairs(recettes) do
-    if avecTitres and Categorie(recette).nom ~= categorie then
-      categorie = Categorie(recette).nom
+    if titres[recette] ~= categorie then
+      categorie = titres[recette]
       if i > 1 then
         y = y + (colonne == 1 and 26 or 0) + 10 -- finit la rangée en cours
       end
       colonne = 0
       nbTitres = nbTitres + 1
       titresCategories[nbTitres] = titresCategories[nbTitres] or UI.Texte(listeRecettes, UI.TITRE, 14, "ffd100")
-      local titre = titresCategories[nbTitres]
-      titre:SetPoint("TOPLEFT", 4, -y - 4)
-      titre:SetText(categorie)
-      titre:Show()
+      local ligneTitre = titresCategories[nbTitres]
+      ligneTitre:SetPoint("TOPLEFT", 4, -y - 4)
+      ligneTitre:SetText(categorie)
+      ligneTitre:Show()
       y = y + 26
     end
     if not lignesRecettes[i] then
