@@ -20,6 +20,7 @@ PageCommandes.lua
 PageStats.lua
 PageLoot.lua
 FenetresLoot.lua
+Loot.lua
 PageHistorique.lua
 PageRegles.lua
 PageReglages.lua

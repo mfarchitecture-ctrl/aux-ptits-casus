@@ -62,8 +62,80 @@ function Api.MonNom()
 end
 
 -- Nom comme dans la liste de guilde, sans ce que le jeu ajoute après un tiret : "Hamax Budok-PvE" -> "Hamax Budok".
+-- Le chat écrit parfois le nom de famille après un tiret : "Hamax-Budok" -> "Hamax Budok".
 function Api.NomCourt(nom)
-  return (Ambiguate(nom, "guild"):match("^[^-]+"))
+  nom = Ambiguate(nom, "guild")
+  if nom:find(" ", 1, true) then
+    return (nom:match("^[^-]+"))
+  end
+  local prenom, nomFamille = nom:match("^([^-]+)%-([^-]+)")
+  return prenom and (prenom .. " " .. nomFamille) or nom
+end
+
+-- Joueurs de mon groupe ou raid (moi compris) : { "Hamax Budok", ... }
+function Api.MembresGroupe()
+  local noms = { NomUnite("player") }
+  local prefixe = IsInRaid() and "raid" or "party"
+  for i = 1, GetNumGroupMembers() do
+    local unite = prefixe .. i
+    if UnitExists(unite) and not UnitIsUnit(unite, "player") then
+      table.insert(noms, NomUnite(unite))
+    end
+  end
+  return noms
+end
+
+-- Les /rand et la liste du maître du butin peuvent ne donner que le prénom : "Hamax" -> "Hamax Budok",
+-- si un seul joueur du groupe a ce prénom.
+function Api.NomDansGroupe(nom)
+  nom = Api.NomCourt(nom)
+  if nom:find(" ", 1, true) then
+    return nom
+  end
+  local trouve
+  for _, complet in ipairs(Api.MembresGroupe()) do
+    if complet:match("^%S+") == nom then
+      if trouve then
+        return nom -- deux joueurs avec ce prénom : on ne choisit pas
+      end
+      trouve = complet
+    end
+  end
+  return trouve or nom
+end
+
+-- Nom du donjon ou du raid où je suis.
+function Api.NomInstance()
+  return (GetInstanceInfo())
+end
+
+-- Seuil de qualité du butin du groupe : les objets à partir de cette qualité passent par le maître du butin.
+function Api.SeuilButin()
+  return GetLootThreshold()
+end
+
+-- Donne un objet du corps ouvert à un joueur (maître du butin). Le jeu peut refuser sans message :
+-- si l'objet est encore dans le corps 2 secondes après, on prévient.
+function Api.Donner(lien, nom)
+  for slot = 1, GetNumLootItems() do
+    if GetLootSlotLink(slot) == lien then
+      for i = 1, 40 do
+        local candidat = GetMasterLootCandidate(slot, i)
+        if candidat and Api.NomDansGroupe(candidat) == nom then
+          GiveMasterLoot(slot, i)
+          C_Timer.After(2, function()
+            if GetLootSlotLink(slot) == lien then
+              print("Aux Ptits Casus : le jeu n'a pas donné " .. lien .. " à " .. nom .. ". Donne-le à la main.")
+            end
+          end)
+          return
+        end
+      end
+      print("Aux Ptits Casus : " .. nom .. " ne peut pas recevoir " .. lien .. ". Donne-le à la main.")
+      return
+    end
+  end
+  print("Aux Ptits Casus : corps fermé, donne " .. lien .. " à " .. nom .. " à la main (échange possible 2 h).")
 end
 
 -- Mon niveau d'objet moyen (équipement porté).
@@ -305,6 +377,12 @@ end
 -- Icône d'un objet, d'après son lien.
 function Api.IconeObjet(lien)
   return C_Item.GetItemIconByID(lien)
+end
+
+-- Qualité ("e", "r"…) et emplacement ("Tête"…) d'un objet, d'après son lien.
+function Api.InfosObjet(lien)
+  local _, _, qualite, _, _, _, _, _, emplacement = C_Item.GetItemInfo(lien)
+  return QUALITE[qualite or 4] or "e", emplacement and _G[emplacement] or ""
 end
 
 -- Mon équipement : { tete = { nom, lien, qualite = "r", ilvl = 62, icone = 123456 }, ... }
