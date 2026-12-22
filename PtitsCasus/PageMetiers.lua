@@ -134,7 +134,7 @@ zoneRecettes:SetPoint("TOPLEFT", 12, -88)
 zoneRecettes:SetPoint("BOTTOMRIGHT", -12, 36)
 local LARGEUR_RECETTES = UI.LARGEUR - 316 - 24
 local listeRecettes = UI.Defilant(zoneRecettes, LARGEUR_RECETTES)
-local lignesRecettes = {}
+local lignesRecettes, titresCategories = {}, {}
 local artisanChoisi -- nom du joueur dont on regarde l'artisanat
 
 local lignesMetiers, lignesArtisans = {}, {}
@@ -218,6 +218,15 @@ local SANS_RECETTES = { Herboristerie = true, Herbalism = true, ["Dépeçage"] =
 local videRecettes = UI.Paragraphe(listeRecettes, 14, "a89f8a", LARGEUR_RECETTES, "")
 videRecettes:SetPoint("TOPLEFT")
 
+local categories = {} -- [recette] = { nom, ordre }, demandée au jeu une seule fois
+local AUTRES = { nom = "Autres", ordre = math.huge } -- recettes dont le jeu ne donne pas la catégorie
+
+local function Categorie(recette)
+  local id = idsRecettes[recette]
+  categories[recette] = categories[recette] or (id and ns.Api.CategorieRecette(id))
+  return categories[recette] or AUTRES
+end
+
 local function AfficherArtisanat(a)
   titreMetier:SetText(metierChoisi .. " de " .. a.nom)
   titreMetier:SetTextColor(ns.Api.CouleurClasse(a.classe))
@@ -242,14 +251,43 @@ local function AfficherArtisanat(a)
   for _, ligne in ipairs(lignesRecettes) do
     ligne:Hide()
   end
+  for _, titre in ipairs(titresCategories) do
+    titre:Hide()
+  end
   local recettes = {}
   for i, r in ipairs(a.recettes) do
     recettes[i] = r
   end
-  table.sort(recettes)
+  -- Par catégorie, dans l'ordre du jeu, puis par nom.
+  table.sort(recettes, function(x, y)
+    local cx, cy = Categorie(x), Categorie(y)
+    if cx.ordre ~= cy.ordre then
+      return cx.ordre < cy.ordre
+    elseif cx.nom ~= cy.nom then
+      return cx.nom < cy.nom
+    end
+    return x < y
+  end)
+  -- Aucune catégorie connue : une seule liste, sans titre.
+  local avecTitres = #recettes > 0 and Categorie(recettes[1]) ~= AUTRES
   -- Deux colonnes de recettes, chacune cliquable pour la commander.
   local largeur = (LARGEUR_RECETTES - 12) / 2
+  local y, colonne, nbTitres, categorie = 0, 0, 0, nil
   for i, recette in ipairs(recettes) do
+    if avecTitres and Categorie(recette).nom ~= categorie then
+      categorie = Categorie(recette).nom
+      if i > 1 then
+        y = y + (colonne == 1 and 26 or 0) + 10 -- finit la rangée en cours
+      end
+      colonne = 0
+      nbTitres = nbTitres + 1
+      titresCategories[nbTitres] = titresCategories[nbTitres] or UI.Texte(listeRecettes, UI.TITRE, 14, "ffd100")
+      local titre = titresCategories[nbTitres]
+      titre:SetPoint("TOPLEFT", 4, -y - 4)
+      titre:SetText(categorie)
+      titre:Show()
+      y = y + 26
+    end
     if not lignesRecettes[i] then
       local ligne = CreateFrame("Button", nil, listeRecettes)
       ligne:SetSize(largeur, 24)
@@ -267,8 +305,9 @@ local function AfficherArtisanat(a)
       lignesRecettes[i] = ligne
     end
     local ligne = lignesRecettes[i]
-    local colonne, rang = (i - 1) % 2, math.floor((i - 1) / 2)
-    ligne:SetPoint("TOPLEFT", colonne * (largeur + 12), -rang * 26)
+    ligne:SetPoint("TOPLEFT", colonne * (largeur + 12), -y)
+    y = y + colonne * 26
+    colonne = 1 - colonne
     ligne.recette = recette
     ligne.texte:SetText("|cffffd100•|r " .. recette)
     ligne:SetScript("OnClick", function(self, bouton)
@@ -285,7 +324,7 @@ local function AfficherArtisanat(a)
   videRecettes:SetText(SANS_RECETTES[metierChoisi] and "Métier de récolte : pas de recettes."
     or "Recettes pas encore reçues. Elles arrivent quand le joueur ouvre la fenêtre de son métier.")
   videRecettes:SetShown(#recettes == 0)
-  listeRecettes:SetHeight(math.max(30, math.ceil(#recettes / 2) * 26))
+  listeRecettes:SetHeight(math.max(30, y + colonne * 26))
 end
 
 retour:SetScript("OnClick", function()

@@ -251,6 +251,15 @@ function Api.NomRecette(id)
   return C_Spell.GetSpellName(id)
 end
 
+-- Catégorie de la recette dans la fenêtre de métier du jeu : { nom, ordre }. nil si le jeu ne la donne pas.
+function Api.CategorieRecette(id)
+  local recette = C_TradeSkillUI.GetRecipeInfo(id)
+  local info = recette and recette.categoryID and C_TradeSkillUI.GetCategoryInfo(recette.categoryID)
+  if info and info.name then
+    return { nom = info.name, ordre = info.uiOrder or 0 }
+  end
+end
+
 -- Bulle d'une recette : l'objet fabriqué si le jeu le donne, sinon la recette elle-même.
 function Api.BulleRecette(cadre, id)
   GameTooltip:SetOwner(cadre, "ANCHOR_RIGHT")
