@@ -87,14 +87,24 @@ local function EnvoyerEquipement()
   end
 end
 
--- Recettes, métier par métier, en plusieurs messages : "T" date ~ numéro ~ total ~ métier ~ "2329,2330,3170".
+local function EncoderRecettes(liste)
+  local parties = {}
+  for i, id in ipairs(liste.ids) do
+    local titre = (liste.titres or {})[id]
+    parties[i] = titre and (titre .. ":" .. id) or id
+  end
+  return parties
+end
+
+-- Recettes, métier par métier, en plusieurs messages : "T" date ~ numéro ~ total ~ métier ~ "Potions:2329,2330,Élixirs:3170"
+-- (la catégorie est écrite devant sa première recette ; les anciennes versions ne lisent que les nombres).
 -- Elles ne partent en entier que quand elles changent ou à la demande : renvoyer toutes les recettes
 -- de tout le monde à chaque connexion ferait beaucoup trop de messages. À une connexion, chacun annonce
 -- seulement la date de ses listes ("V"), et ceux à qui il en manque une la demandent ("P").
 -- Renvoie le délai à attendre avant d'envoyer autre chose.
 local function EnvoyerRecettes(metier, delai)
   local liste = Fiche(Api.MonNom()).recettes[metier]
-  local morceaux = Decouper(liste.ids, ",")
+  local morceaux = Decouper(EncoderRecettes(liste), ",")
   for i, morceau in ipairs(morceaux) do
     C_Timer.After(delai + i - 1, function()
       Api.EnvoyerGuilde(table.concat({ "T" .. liste.date, i, #morceaux, metier, morceau }, "~"))
@@ -221,11 +231,13 @@ local function RecevoirRecettes(texte, expediteur)
   if not morceaux then
     return
   end
-  local ids = {}
-  for id in table.concat(morceaux, ","):gmatch("%d+") do
-    table.insert(ids, tonumber(id))
+  local ids, titres = {}, {}
+  for titre, id in table.concat(morceaux, ","):gmatch("([^,:%d]*):?(%d+)") do
+    id = tonumber(id)
+    table.insert(ids, id)
+    titres[id] = titre ~= "" and titre or nil
   end
-  fiche.recettes[metier] = { ids = ids, date = date }
+  fiche.recettes[metier] = { ids = ids, titres = titres, date = date }
   Actualiser()
 end
 
@@ -311,7 +323,7 @@ local function Relayer(nom, fiche, dateM, dateE, dateR)
   end
   for metier, liste in pairs(fiche.recettes or {}) do
     if liste.date > dateR then
-      local morceaux = Decouper(liste.ids, ",")
+      local morceaux = Decouper(EncoderRecettes(liste), ",")
       for i, morceau in ipairs(morceaux) do
         Ajouter("T:" .. nom .. ":" .. metier, liste.date, entete .. table.concat(
           { "T" .. liste.date, i, #morceaux, metier, morceau }, "~"))
@@ -393,17 +405,18 @@ end
 
 -- Fenêtre de métier ouverte : garde les recettes et les envoie si elles ont changé.
 local function CapturerRecettes()
-  local metier, ids = Api.LireRecettes()
+  local metier, ids, titres = Api.LireRecettes()
   if not metier then
     return
   end
   local fiche = Fiche(Api.MonNom())
   fiche.recettes = fiche.recettes or {}
   local ancienne = fiche.recettes[metier]
-  if ancienne and table.concat(ancienne.ids, ",") == table.concat(ids, ",") then
+  local nouvelle = { ids = ids, titres = titres, date = Api.Heure() }
+  if ancienne and table.concat(EncoderRecettes(ancienne), ",") == table.concat(EncoderRecettes(nouvelle), ",") then
     return
   end
-  fiche.recettes[metier] = { ids = ids, date = Api.Heure() }
+  fiche.recettes[metier] = nouvelle
   EnvoyerRecettes(metier, 0)
   Actualiser()
 end

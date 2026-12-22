@@ -134,7 +134,7 @@ zoneRecettes:SetPoint("TOPLEFT", 12, -88)
 zoneRecettes:SetPoint("BOTTOMRIGHT", -12, 36)
 local LARGEUR_RECETTES = UI.LARGEUR - 316 - 24
 local listeRecettes = UI.Defilant(zoneRecettes, LARGEUR_RECETTES)
-local lignesRecettes = {}
+local lignesRecettes, titresCategories = {}, {}
 local artisanChoisi -- nom du joueur dont on regarde l'artisanat
 
 local lignesMetiers, lignesArtisans = {}, {}
@@ -169,6 +169,7 @@ local function RegrouperParMetier()
           nom = nom, niveau = m.niveau, max = m.max, classe = membre.classe, enLigne = membre.enLigne == true,
           recettes = m.recettes or UI.NomsRecettes((membre.recettes or {})[m.nom]),
           dateRecettes = ((membre.recettes or {})[m.nom] or {}).date,
+          liste = (membre.recettes or {})[m.nom],
         })
       end
     end
@@ -224,7 +225,7 @@ local function AfficherArtisanat(a)
   detailMetier:SetText(a.niveau .. " / " .. a.max .. " · " .. #a.recettes .. " recette(s)")
   -- Mes propres recettes se lisent dans le jeu : pas de date.
   synchroRecettes:SetText(a.nom ~= UI.Moi() and a.dateRecettes
-    and date("Recettes synchronisées le %d/%m à %H:%M", a.dateRecettes) or "")
+    and date("Synchro %d/%m à %H:%M", a.dateRecettes) or "")
   voirFiche:SetScript("OnClick", function() UI.OuvrirFiche(a.nom) end)
   -- Chuchoter : ouvre seulement « /w Nom » dans le chat ; grisé si le joueur est hors ligne.
   chuchoter:SetEnabled(a.enLigne)
@@ -242,14 +243,47 @@ local function AfficherArtisanat(a)
   for _, ligne in ipairs(lignesRecettes) do
     ligne:Hide()
   end
+  for _, titre in ipairs(titresCategories) do
+    titre:Hide()
+  end
   local recettes = {}
   for i, r in ipairs(a.recettes) do
     recettes[i] = r
   end
-  table.sort(recettes)
+  -- Par catégorie, dans l'ordre reçu, puis par nom. Artisan avec une ancienne version : pas de catégorie.
+  local titres, rangs, titre, rang = {}, {}, nil, 0
+  for _, id in ipairs(a.liste and a.liste.ids or {}) do
+    if (a.liste.titres or {})[id] then
+      titre, rang = a.liste.titres[id], rang + 1
+    end
+    if nomsRecettes[id] then
+      titres[nomsRecettes[id]], rangs[nomsRecettes[id]] = titre, rang
+    end
+  end
+  table.sort(recettes, function(x, y)
+    if rangs[x] ~= rangs[y] then
+      return rangs[x] < rangs[y]
+    end
+    return x < y
+  end)
   -- Deux colonnes de recettes, chacune cliquable pour la commander.
   local largeur = (LARGEUR_RECETTES - 12) / 2
+  local y, colonne, nbTitres, categorie = 0, 0, 0, nil
   for i, recette in ipairs(recettes) do
+    if titres[recette] ~= categorie then
+      categorie = titres[recette]
+      if i > 1 then
+        y = y + (colonne == 1 and 26 or 0) + 10 -- finit la rangée en cours
+      end
+      colonne = 0
+      nbTitres = nbTitres + 1
+      titresCategories[nbTitres] = titresCategories[nbTitres] or UI.Texte(listeRecettes, UI.TITRE, 14, "ffd100")
+      local ligneTitre = titresCategories[nbTitres]
+      ligneTitre:SetPoint("TOPLEFT", 4, -y - 4)
+      ligneTitre:SetText(categorie)
+      ligneTitre:Show()
+      y = y + 26
+    end
     if not lignesRecettes[i] then
       local ligne = CreateFrame("Button", nil, listeRecettes)
       ligne:SetSize(largeur, 24)
@@ -267,8 +301,9 @@ local function AfficherArtisanat(a)
       lignesRecettes[i] = ligne
     end
     local ligne = lignesRecettes[i]
-    local colonne, rang = (i - 1) % 2, math.floor((i - 1) / 2)
-    ligne:SetPoint("TOPLEFT", colonne * (largeur + 12), -rang * 26)
+    ligne:SetPoint("TOPLEFT", colonne * (largeur + 12), -y)
+    y = y + colonne * 26
+    colonne = 1 - colonne
     ligne.recette = recette
     ligne.texte:SetText("|cffffd100•|r " .. recette)
     ligne:SetScript("OnClick", function(self, bouton)
@@ -285,7 +320,7 @@ local function AfficherArtisanat(a)
   videRecettes:SetText(SANS_RECETTES[metierChoisi] and "Métier de récolte : pas de recettes."
     or "Recettes pas encore reçues. Elles arrivent quand le joueur ouvre la fenêtre de son métier.")
   videRecettes:SetShown(#recettes == 0)
-  listeRecettes:SetHeight(math.max(30, math.ceil(#recettes / 2) * 26))
+  listeRecettes:SetHeight(math.max(30, y + colonne * 26))
 end
 
 retour:SetScript("OnClick", function()
